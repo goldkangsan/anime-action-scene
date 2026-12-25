@@ -1,84 +1,45 @@
 # Anime Action Scene Generator
 **KUBIG Conference · Multimodal Team**
 
-> 캐릭터 이미지 1장 + 동작 영상 → 그 캐릭터가 그 동작을 하는 애니메이션 영상 생성
+[결과 영상](#결과-영상) · [학회 발표](presentation/README.md) · [2D 실행](2d/README.md) · [3D 실행](3d/README.md) · [UniAnimate 실행](unianimate/README.md)
 
-세대별 SOTA character animation 모델을 **직접 재현·비교**하고 애니 도메인에 적용한 프로젝트.
-**학습/파인튜닝 없이** 공개 가중치를 그대로 불러와 inference만 수행한다.
+참조 이미지 한 장과 동작 영상을 입력해 캐릭터의 외형을 유지하면서 동작을 재현하는 세 모델을 비교했다. 공개 가중치를 사용해 추가 학습 없이 추론했다.
 
----
+**관찰 결과**　Champ에서는 동작을 따라가는 동안 프레임 사이의 떨림이 관찰됐다. 공개된 FreeNoise 적용 예시에서도 떨림이 남았다. UniAnimate의 일부 긴 시연에서는 후반부에 얼굴 형태가 달라졌다. 영상별 인물과 동작, 모델 구조가 달라 이 관찰로 모델별 차이는 시연에 사용한 입력에 한정된다.
 
-## 프로젝트 개요 — "동작을 어떻게 주는가"로 세대 비교
+[![학회 발표 5쪽. 2D 관절 좌표와 3D 인체 가이드를 사용한 두 영상의 정성 비교](presentation/05.png)](presentation/README.md)
 
-| 세대 | 모델 | 동작 가이드 | 이 레포 |
-|---|---|---|---|
-| **2D** (2023) | AnimateAnyone (Moore) | DWPose 2D 스켈레톤 | ✅ [`2d/`](2d/README.md) |
-| **3D** (2024) | Champ | SMPL 3D (depth·normal·semantic·dwpose) | ✅ [`3d/`](3d/README.md) |
-| **최신** (2026) | UniAnimate | DWPose + video diffusion 백본 | ✅ [`unianimate/`](unianimate/README.md) |
+## 실험 조건
 
-**공통 구조** (세 모델 공통): 확산(Diffusion) 기반 ·
-**ReferenceNet**(외형 identity) + **Pose Guider**(동작 주입) + **Denoising UNet** + **Motion Module**(프레임 간 일관성).
-→ 세대 차이는 결국 **동작을 표현하는 방식(가이드)**의 차이다.
+| 구현 | 동작 정보 | 확인한 항목 |
+| --- | --- | --- |
+| [Moore-AnimateAnyone](2d/README.md) | DWPose 2D 관절 좌표 | 회전과 가림이 있는 구간의 관절 위치 |
+| [Champ](3d/README.md) | SMPL 기반 깊이·표면 법선·부위 구분과 포즈 | 신체 윤곽과 프레임 사이의 떨림 |
+| [UniAnimate](unianimate/README.md) | DWPose와 비디오 확산 모델 | 긴 동작에서 참조 인물의 얼굴과 옷이 유지되는 구간 |
 
----
-
-## 핵심 발견
-
-- **3D SMPL 가이드는 정보(깊이·표면)가 풍부하지만, 프레임 간 떨림(jitter)이 있다.**
-- training-free 노이즈 재배치(FreeNoise)로도 이 떨림은 크게 줄지 않았다 → **문제는 노이즈가 아니라 입력 가이드 자체.**
-- 최신 UniAnimate가 SMPL(3D)을 버리고 DWPose(2D)로 회귀한 흐름과 일치. → **정보량 ≠ 안정성.**
-
-> ⚠️ **방법론 주의**: FreeNoise는 프레임 수 `L`이 `window_size`(기본 24)보다 **클 때만** `iid`와 달라진다.
-> `-L 24` 이하로 실험하면 재배치 루프가 비어 결과가 `iid`와 동일하다. 효과를 보려면 `-L 48` 이상으로 확인할 것.
-
----
+[![학회 발표 6쪽. UniAnimate 시연의 초반과 후반 얼굴 비교](presentation/06.png)](presentation/06.png)
 
 ## 결과 영상
 
-같은 캐릭터(이누야샤)로 세대별 결과를 비교했다 — 분할 화면 = **참조 · 생성 · 가이드맵**.
+| 모델 및 조건 | 영상에서 확인할 항목 |
+| --- | --- |
+| [Champ · 기본 설정](results/champ_inuyasha.mp4) | 참조 이미지, 생성 결과와 자세·깊이·표면 법선 가이드를 나란히 비교 |
+| [UniAnimate](results/unianimate_inuyasha.mp4) | 참조 이미지, 2D 포즈, 생성 결과의 프레임별 변화 비교 |
+| [Champ · FreeNoise](results/champ_freenoise_inuyasha.mp4) | 기본 설정 영상과 같은 구간에서 윤곽과 배경의 흔들림 확인 |
 
-| 영상 | 모델 | 구성 | 포인트 |
-|---|---|---|---|
-| [`champ_inuyasha.mp4`](results/champ_inuyasha.mp4) | 3D Champ | ref · 생성 · dwpose · depth · normal | SMPL 가이드맵 4종이 함께 보임 |
-| [`unianimate_inuyasha.mp4`](results/unianimate_inuyasha.mp4) | 최신 UniAnimate | ref · dwpose · 생성 | DWPose 기반, 셋 중 가장 깔끔 |
-| [`champ_freenoise_inuyasha.mp4`](results/champ_freenoise_inuyasha.mp4) | 3D Champ + FreeNoise | 5분할 | FreeNoise 적용해도 기본 대비 변화 미미 |
+### 비교 실험의 해석 범위
 
-> GitHub에서 파일명을 클릭하면 브라우저에서 바로 재생된다.
-
----
-
-## 폴더 구조
-
-```
-anime-action-scene/
-├── 2d/                      # Moore-AnimateAnyone 2D wrapper   → 2d/README.md
-│   ├── run.py               #   진입점
-│   ├── noise.py             #   training-free 노이즈 전략 (iid/repeat/freenoise)
-│   ├── config.yaml
-│   └── Moore-AnimateAnyone/  #  엔진 submodule
-├── 3d/                      # Champ 3D wrapper                 → 3d/README.md
-│   ├── run.py
-│   ├── noise.py             #   2d와 동일 파일 (prepare_latents 몽키패치)
-│   ├── preprocess.py        #   raw 영상 → SMPL guidance (무거운 별도 경로)
-│   └── champ/                #  엔진 submodule
-├── unianimate/              # UniAnimate 최신 모델 wrapper      → unianimate/README.md
-│   ├── UniAnimate_infer_my.yaml
-│   └── UniAnimate/           #  엔진 submodule
-├── results/                 # 세대별 결과 영상 (이누야샤)
-├── run_gradio.py            # Gradio 데모 UI
-├── colab_2d_baseline.ipynb  # Colab 실험 노트북
-├── colab_champ_inference.ipynb
-├── colab_animate_anyone.ipynb
-├── configs/                 # 2D/3D inference 설정
-└── README_KR.md             # 한글 README (본 문서와 동일)
-```
-
-> 실행법·CLI 옵션·가중치·라이선스는 각 폴더 README에 상세히 있다:
-> **[2d/README.md](2d/README.md)** · **[3d/README.md](3d/README.md)**
-
----
+- **모델 간 비교**　팀 발표의 수치 표는 원 논문의 벤치마크를 인용했다. 위 영상은 팀이 직접 생성한 정성 비교 자료다.
+- **노이즈 초기화**　[실험 코드](3d/noise.py)에서 프레임 수가 기본 윈도 크기(24) 이하면 FreeNoise는 독립 노이즈와 동일한 경로로 실행된다. 긴 시퀀스 실험은 프레임 수와 윈도 크기, 시드를 함께 기록해야 한다.
+- **후속 실험**　같은 참조 이미지와 동작 영상으로 입력을 고정한 뒤 가이드 방식과 노이즈 초기화 방식을 분리해 비교한다. [발표 10쪽](presentation/10.png)
 
 ## 빠른 시작
+
+각 예시는 저장소 최상위 폴더에서 시작한다. 서브모듈과 모델별 의존성은 [2D](2d/README.md), [3D](3d/README.md), [UniAnimate](unianimate/README.md)의 설치 절차를 따른다.
+
+```bash
+git submodule update --init --recursive
+```
 
 **2D (Moore-AnimateAnyone)**
 ```bash
@@ -88,25 +49,24 @@ python run.py --ref character.png --video driving.mp4 --out result.mp4
 python run.py --ref character.png --video driving.mp4 --out result_fn.mp4 --noise freenoise -L 48
 ```
 
-**3D (Champ)** — `--video`에 raw 영상이 아니라 **SMPL guidance 폴더**를 준다
+**3D (Champ)**　`--video`에 SMPL 가이드 폴더 경로를 지정한다.
 ```bash
 cd 3d
 python download_weights.py
 python run.py --ref character.png --video example_data/motions/motion-01 --out result.mp4
 ```
 
-**최신 (UniAnimate)** — modelscope 가중치 + pose 정렬 후 inference (자세히는 [`unianimate/README.md`](unianimate/README.md))
+**UniAnimate**　가중치를 준비하고 참조 이미지에 맞춰 포즈를 정렬한 뒤 추론한다.
 ```bash
 cd unianimate/UniAnimate
 python run_align_pose.py --ref_name data/images/ref.jpg --source_video_paths data/videos/clip.mp4 --saved_pose_dir data/saved_pose/ref_clip
 python inference.py --cfg configs/UniAnimate_infer_my.yaml
 ```
 
-**Gradio 데모**: `python run_gradio.py`
+저장소 최상위 폴더에서 `python run_gradio.py`를 실행하면 Gradio 데모를 열 수 있다.
 
----
 
-## Colab (설치 없이 실행)
+## Colab 노트북
 
 ### 2D Baseline (Moore-AnimateAnyone)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/goldkangsan/anime-action-scene/blob/main/colab_2d_baseline.ipynb)
@@ -119,24 +79,21 @@ python inference.py --cfg configs/UniAnimate_infer_my.yaml
 셀 0 → 셀 1 → 셀 2 (pip 설치, 자동 재시작)
 → 셀 0 → 셀 1 → 셀 3 (import 테스트) → 이후 순서대로
 ```
-> ⚠️ 셀 2 이후 런타임이 자동 재시작됨 — 정상 동작. 셀 2만 건너뛰고 다시 실행.
 
----
 
-## training-free 노이즈 전략 (`--noise`)
+## 노이즈 초기화 조건 (`--noise`)
 
 초기 latent noise `(B, C, F, H/8, W/8)`의 프레임 축 `F`를 채우는 방식만 교체한다.
-**재학습 없음** — `noise.py`가 pipeline의 `prepare_latents`를 몽키패치해서 주입한다.
+[2D](2d/noise.py)와 [3D](3d/noise.py)의 `prepare_latents`에서 초기 노이즈를 구성한다.
 
 | 전략 | 방식 | 특징 |
 |---|---|---|
-| `iid` (기본) | 프레임마다 독립 노이즈 | 움직임 자유, flicker 가능 |
-| `repeat` | 한 프레임 노이즈를 전체 프레임에 복사 | 일관성 최대, 움직임 억제 |
-| `freenoise` | 윈도우 재사용 + 지역 셔플 | 긴 영상 일관성, tuning 불필요 (`-L 48`↑에서 효과) |
+| `iid` (기본) | 프레임마다 독립적으로 샘플링 | 인접 프레임에 다른 초기값 부여 |
+| `repeat` | 첫 프레임의 노이즈를 전체에 복사 | 모든 프레임이 같은 초기값 공유 |
+| `freenoise` | 이전 구간의 노이즈를 일부 섞어 재사용 | 윈도 크기를 초과하는 구간에서 적용 |
 
----
 
-## 검증된 패키지 버전
+## 실험 환경
 
 ```
 diffusers==0.24.0
@@ -145,7 +102,6 @@ huggingface_hub>=0.19.0,<0.23.0   # 0.23+ 에서 cached_download 삭제됨
 accelerate
 ```
 
----
 
 ## 크레딧 · 라이선스
 
